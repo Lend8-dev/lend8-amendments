@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS amendments.amendments (
     documents       TEXT[] NOT NULL DEFAULT '{}',
     applies_on      TIMESTAMPTZ NOT NULL DEFAULT now(),
     recorded_by     UUID NOT NULL,
+    private_hidden  BOOLEAN NOT NULL DEFAULT false,
     created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
     PRIMARY KEY (env_id, id)
 );

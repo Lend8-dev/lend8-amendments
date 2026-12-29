@@ -60,6 +60,8 @@ pub struct AmendmentView {
     pub applies_on: chrono::DateTime<chrono::Utc>,
     /// Who recorded the amendment.
     pub recorded_by: Uuid,
+    /// Whether the amendment is hidden from the public view.
+    pub private_hidden: bool,
 }
 
 /// An amendment create body.
@@ -75,6 +77,8 @@ pub struct AmendmentBody {
     pub documents: Option<Vec<String>>,
     /// The date the amendment applies.
     pub applies_on: Option<chrono::DateTime<chrono::Utc>>,
+    /// Whether the amendment is hidden from the public view.
+    pub private_hidden: Option<bool>,
 }
 
 /// Amendment list query.
@@ -147,9 +151,11 @@ pub async fn create_amendment(
         .map_err(err_db)?;
     let row = sqlx::query(
         "INSERT INTO amendments.amendments \
-         (id, env_id, mortgage_id, status, notes, documents, applies_on, recorded_by) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8) \
-         RETURNING id, mortgage_id, status, notes, documents, applies_on, recorded_by",
+         (id, env_id, mortgage_id, status, notes, documents, applies_on, recorded_by, \
+          private_hidden) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) \
+         RETURNING id, mortgage_id, status, notes, documents, applies_on, recorded_by, \
+                   private_hidden",
     )
     .bind(id)
     .bind(a.env_id())
@@ -159,6 +165,7 @@ pub async fn create_amendment(
     .bind(&documents)
     .bind(applies_on)
     .bind(recorded_by)
+    .bind(body.private_hidden.unwrap_or(false))
     .fetch_one(&mut *conn)
     .await
     .map_err(err_db)?;
@@ -194,6 +201,25 @@ pub async fn create_amendment(
         .map_err(err_db)?;
 
     conn.commit().await.map_err(err_db)?;
+
+    // Notify the recorded-by user that the amendment was applied. Bounded and
+    // non-fatal.
+    if let Some(http) = state.config.notify_http.as_ref() {
+        let subject = "Your deal was amended";
+        let message = format!("An amendment was recorded on your deal: {}.", body.status.trim());
+        let _ = crate::notify::send_notice(
+            http,
+            &state.config.sentin8_post_url,
+            a.env_id(),
+            Some(recorded_by),
+            None,
+            subject,
+            &message,
+            "amendment_posted",
+        )
+        .await;
+    }
+
     Ok(Json(row_to_amendment(row)))
 }
 
@@ -224,7 +250,8 @@ pub async fn list_amendments(
         .map_err(err_db)?;
     let limit = query.limit.unwrap_or(50).clamp(1, 200);
     let rows = sqlx::query(
-        "SELECT id, mortgage_id, status, notes, documents, applies_on, recorded_by \
+        "SELECT id, mortgage_id, status, notes, documents, applies_on, recorded_by, \
+                private_hidden \
          FROM amendments.amendments WHERE env_id = $1 \
            AND ($2::UUID IS NULL OR mortgage_id = $2) \
          ORDER BY created_at DESC LIMIT $3",
@@ -268,7 +295,8 @@ pub async fn get_amendment(
         .await
         .map_err(err_db)?;
     let row = sqlx::query(
-        "SELECT id, mortgage_id, status, notes, documents, applies_on, recorded_by \
+        "SELECT id, mortgage_id, status, notes, documents, applies_on, recorded_by, \
+                private_hidden \
          FROM amendments.amendments WHERE env_id = $1 AND id = $2",
     )
     .bind(a.env_id())
@@ -293,6 +321,7 @@ fn row_to_amendment(row: sqlx::postgres::PgRow) -> AmendmentView {
         documents: row.get("documents"),
         applies_on: row.get("applies_on"),
         recorded_by: row.get("recorded_by"),
+        private_hidden: row.get("private_hidden"),
     }
 }
 
@@ -358,6 +387,7 @@ mod tests {
             notes: Some("Rate buy-down applied".into()),
             documents: Some(vec!["documents/amend-1.pdf".into()]),
             applies_on: None,
+            private_hidden: None,
         };
         assert!(validate_amendment(&body).is_ok());
     }
@@ -370,6 +400,7 @@ mod tests {
             notes: None,
             documents: None,
             applies_on: None,
+            private_hidden: None,
         };
         assert!(validate_amendment(&body).is_err());
     }

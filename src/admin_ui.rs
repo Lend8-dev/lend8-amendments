@@ -404,6 +404,7 @@ pub async fn admin_create_amendment(
         notes: text_value(&body["notes"]),
         documents,
         applies_on: None,
+        private_hidden: None,
     };
     let _ = crate::handlers::create_amendment(State(state), headers, Json(request)).await?;
     Ok(Json(AdminUiResponse::redirect("amendments")))
