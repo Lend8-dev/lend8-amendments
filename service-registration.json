@@ -1,0 +1,13 @@
+{
+  "vertical": "lend8",
+  "services": [
+    {
+      "service_type": "lend8:amendments",
+      "telemetry_property": {
+        "slug": "amendments",
+        "name": "Lend8:Amendments Telemetry"
+      },
+      "exposure": "internal"
+    }
+  ]
+}
