@@ -12,7 +12,7 @@ use axum::Json;
 use sentin8::sdui::page::{AdminPage, AdminUiPage};
 use sentin8::sdui::response::AdminUiResponse;
 use sentin8::sdui::widget::{
-    FormFieldType, FormMethod, SduiWidget, TextAlign, WidgetCard, WidgetDataTable,
+    FormFieldOption, FormFieldType, FormMethod, SduiWidget, TextAlign, WidgetCard, WidgetDataTable,
     WidgetDataTableColumn, WidgetForm, WidgetFormField, WidgetText, WidgetTextType,
 };
 use sqlx::Row;
@@ -136,6 +136,24 @@ fn form_field(
     }
 }
 
+/// Build a select field with its explicit option list.
+///
+/// A select renders a dropdown from `options`; a select with no options
+/// paints an empty menu, so every select declares its vocabulary here.
+fn select_field(key: &str, label: &str, options: &[(&str, &str)]) -> WidgetFormField {
+    let mut field = form_field(key, label, FormFieldType::Select, true, None, None);
+    field.options = Some(
+        options
+            .iter()
+            .map(|(value, text)| FormFieldOption {
+                value: (*value).into(),
+                label: (*text).into(),
+            })
+            .collect(),
+    );
+    field
+}
+
 /// Resolve one admin page definition, or `None` for an unknown route.
 pub fn page_definition(page: &str) -> Option<AdminUiPage> {
     match page {
@@ -190,13 +208,18 @@ pub fn page_definition(page: &str) -> Option<AdminUiPage> {
                             Some("00000000-0000-0000-0000-000000000010"),
                             None,
                         ),
-                        form_field(
+                        select_field(
                             "status",
                             "Status",
-                            FormFieldType::Select,
-                            true,
-                            None,
-                            Some("draft, posted, active, completed, declined, expired, cancelled"),
+                            &[
+                                ("draft", "Draft"),
+                                ("posted", "Posted"),
+                                ("active", "Active"),
+                                ("completed", "Completed"),
+                                ("declined", "Declined"),
+                                ("expired", "Expired"),
+                                ("cancelled", "Cancelled"),
+                            ],
                         ),
                         form_field(
                             "notes",
